@@ -9,7 +9,7 @@ import { PUBLIC_URL, scanQR, parseInvite } from './join.js';
 import { html, useState, useEffect, useStore, go, back, resetTo, Icon, Avatar, toast, sheet, confirmSheet, saveFile, pickFile, copyText, shareText, applyTheme, PEOPLE_EMOJIS, isAndroidApp } from './common.js';
 import { TopBar, TextSheet } from './group.js';
 
-export const VERSION = '1.0.2';
+export const VERSION = '1.0.3';
 
 export function AccountTab() {
   useStore();

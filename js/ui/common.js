@@ -52,7 +52,7 @@ export function useNav() {
 }
 
 /** Open a bottom sheet: render(close) returns its content. Back closes it. */
-export function sheet(renderFn, opts = {}) { go({ name: 'sheet', render: renderFn, ...opts }); }
+export function sheet(renderFn, opts = {}) { hideToast(); go({ name: 'sheet', render: renderFn, ...opts }); }
 export function Sheet({ route }) {
   return html`<div class="scrim" onClick=${back}></div>
     <div class="sheet" role="dialog"><div class="grab"></div>${route.render(back)}</div>`;
@@ -73,6 +73,8 @@ export function toast(text, action) {
   clearTimeout(toast.t);
   toast.t = setTimeout(close, action ? 6000 : 2600);
 }
+/** A sheet opening clears any message, so it never sits on top of the sheet. */
+function hideToast() { if (toastHost) { render(null, toastHost); clearTimeout(toast.t); } }
 
 // ---------- icons (24px stroke) ----------
 const P = {

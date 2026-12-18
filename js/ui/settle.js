@@ -4,7 +4,7 @@ import { S, view, today } from '../store.js';
 import { newId } from '../crypto.js';
 import { fmt, toMinor, minorToInput, convert, COMMON_CURRENCIES } from '../money.js';
 import { rate, loadRates, rates, ratesLine } from '../fx.js';
-import { balanceCurs, canConvert, convertSheet } from './convert.js';
+import { balanceCurs, canConvert, convertSheet, revertSheet } from './convert.js';
 import { html, useState, useEffect, useStore, go, back, replace, leaveTo, Icon, Avatar, toast, sheet, shareText } from './common.js';
 import { TopBar } from './group.js';
 
@@ -95,6 +95,7 @@ export function BalancesScreen({ route }) {
         ${others.map(c => { const r = rate(c, target); const sum = Object.values(v.ledger.net[c]).filter(x => x > 0).reduce((a, b) => a + b, 0);
           return html`<div class="muted small">${fmt(sum, c)} owed in ${c}${r ? ` ≈ ${fmt(convert(sum, c, target, rates()), target)}` : ''}</div>`; })}
         <button class=${'btn' + (canConvert(v) ? '' : ' alt')} style="margin-top:12px" onClick=${() => convertSheet(route.gid)}>Convert to one currency</button>
+        ${v.conversions.length > 0 && html`<button class="btn alt" style="margin-top:8px" onClick=${() => revertSheet(route.gid)}>Back to the original currencies</button>`}
         <div class="muted small" style="margin-top:8px">${ratesLine()}</div>
       </div>`}
     </div></div>`;

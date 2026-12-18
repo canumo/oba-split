@@ -82,8 +82,8 @@ export function ratesLine() {
 }
 
 /** Nice rate text: "1 GBP = 5,196 KHR", "1 JPY = 0.0048 GBP". */
-export function rateText(from, to) {
-  const r = rate(from, to);
+export function rateText(from, to, fixed) {
+  const r = fixed ?? rate(from, to); // `fixed`: the rate a conversion was made at
   if (r == null) return `no rate for ${from !== 'EUR' && !cache?.rates?.[from] ? from : to}`;
   // Whole numbers for big rates (5,196), else four significant figures (43.49, 0.8388, 0.0001924).
   const n = r >= 1000 ? r.toLocaleString('en-GB', { maximumFractionDigits: 0 }) : r.toLocaleString('en-GB', { maximumSignificantDigits: 4 });

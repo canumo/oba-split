@@ -6,7 +6,8 @@ import { fmt, decimals, COMMON_CURRENCIES, currencyName, minorToInput } from '..
 import { catOf, CAT } from '../categories.js';
 import { toCSV } from '../csv.js';
 import { inviteLink } from './join.js';
-import { canConvert, convertSheet, totalIn } from './convert.js';
+import { canConvert, convertSheet, totalIn, canRevert, revertSheet } from './convert.js';
+import { rateText } from '../fx.js';
 import { html, useState, useStore, go, back, replace, resetTo, Icon, Avatar, GroupIcon, balanceLines, dayMon, monthTitle, toast, confirmSheet, sheet, shareText, copyText, saveFile, EMOJIS, ago } from './common.js';
 
 const TYPES = [['trip', 'Trip', '✈️'], ['home', 'Home', '🏠'], ['couple', 'Couple', '💑'], ['other', 'Other', '👥']];
@@ -47,7 +48,10 @@ export function GroupScreen({ route }) {
         ${myDebts.length > 4 && html`<div>…and ${myDebts.length - 4} more</div>`}</div>
       ${total != null && html`<div class="muted small" style="margin-top:8px">${total > 0 ? `In total you're owed about ${fmt(total, group.cur)}`
         : total < 0 ? `In total you owe about ${fmt(-total, group.cur)}` : 'In total you\'re about even'} at today's rates</div>`}
-      ${v.me && canConvert(v) && html`<button class="link icon" style="padding:8px 0 0" onClick=${() => convertSheet(route.gid)}><${Icon} n="swap" />Convert to one currency</button>`}
+      ${v.me && (canConvert(v) || canRevert(v)) && html`<div style="display:flex;flex-wrap:wrap;column-gap:20px">
+        ${canConvert(v) && html`<button class="link icon" style="padding:8px 0 0" onClick=${() => convertSheet(route.gid)}><${Icon} n="swap" />Convert to one currency</button>`}
+        ${canRevert(v) && html`<button class="link icon" style="padding:8px 0 0" onClick=${() => revertSheet(route.gid)}><${Icon} n="restore" />Back to original currencies</button>`}
+      </div>`}
     </div>
     <div class="chips">
       <button class="chip primary" onClick=${() => go({ name: 'settle', gid: route.gid })}><${Icon} n="coins" />Settle up</button>
@@ -102,8 +106,8 @@ function PaymentRow({ v, p }) {
 function ConvRow({ v, c }) {
   const { day, mon } = dayMon(c.date);
   return html`<div class="row"><div class="date">${mon}<b>${day}</b></div><div class="caticon">💱</div>
-    <div class="main"><div class="t">${c.from} debts converted to ${c.to}</div><div class="s">1 ${c.from} = ${c.rate.toFixed(4)} ${c.to} · by ${c.createdBy === v.me ? 'you' : v.name(c.createdBy)}</div></div>
-    <button class="link" onClick=${() => confirmSheet({ title: 'Undo this conversion?', text: `${c.from} balances come back as they were.`, yes: 'Undo', onYes: () => store.remove(v.G.gid, c.id) })}>Undo</button></div>`;
+    <div class="main"><div class="t">Converted ${c.from} to ${c.to}</div><div class="s">${rateText(c.from, c.to, c.rate)} · by ${c.createdBy === v.me ? 'you' : v.name(c.createdBy)}</div></div>
+    <button class="link" onClick=${() => revertSheet(v.G.gid, c.id)}>Undo</button></div>`;
 }
 
 // ---------- export ----------

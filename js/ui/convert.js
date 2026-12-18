@@ -3,9 +3,9 @@
 import * as store from '../store.js';
 import { S, view } from '../store.js';
 import { newId } from '../crypto.js';
-import { fmt, convert, makeConversion, COMMON_CURRENCIES, currencyName } from '../money.js';
+import { fmt, convert, makeConversion, ledger, COMMON_CURRENCIES, currencyName } from '../money.js';
 import { rate, rates, loadRates, ratesLine, rateText } from '../fx.js';
-import { html, useState, useStore, sheet, toast } from './common.js';
+import { html, useState, useStore, sheet, toast, balanceLines, Icon } from './common.js';
 
 /** Currencies the group has balances in, the group's own currency first. */
 export function balanceCurs(v) {
@@ -53,9 +53,10 @@ function ConvertSheet({ gid, close }) {
   }
   const mine = v.me ? after[v.me] || 0 : null;
   const doIt = () => {
+    const batch = newId(); // one tap = one batch, so "back to original currencies" undoes it as a whole
     for (const c of from) {
       const led = view(gid).ledger;
-      store.put(gid, newId(), { t: 'fx', ...makeConversion(led, c, target, rate(c, target)) });
+      store.put(gid, newId(), { t: 'fx', batch, ...makeConversion(led, c, target, rate(c, target)) });
     }
     close();
     toast(`All balances are now in ${target}`);
@@ -80,5 +81,67 @@ function ConvertSheet({ gid, close }) {
         </div>`}
     <p class="muted small" style="margin:0 4px 4px">Everyone in the group sees the change, and anyone can undo it from the expense list.</p>
     <div class="btns"><button class="btn alt" onClick=${close}>Cancel</button>
-      <button class="btn" disabled=${!from.length || missing.length > 0} onClick=${doIt}>Convert to ${target}</button></div>`;
+      <button class="btn" disabled=${!from.length || missing.length > 0} onClick=${doIt}>Convert to ${target}</button></div>
+    ${v.conversions.length > 0 && html`<button class="link icon" style="display:flex;margin:0 auto" onClick=${() => { close(); setTimeout(() => revertSheet(gid), 50); }}>
+      <${Icon} n="restore" />Back to the original currencies instead</button>`}`;
+}
+
+// ---------- going back ----------
+/** Conversions made in one go, oldest first. (Before batch ids: same person, same target, within 5 seconds.) */
+function batches(v) {
+  const out = [];
+  for (const c of v.conversions) {
+    const last = out.at(-1), p = last?.at(-1);
+    const same = p && (c.batch || p.batch ? c.batch === p.batch : c.to === p.to && c.createdBy === p.createdBy && c.createdAt - p.createdAt < 5000);
+    if (same) last.push(c); else out.push([c]);
+  }
+  return out;
+}
+
+/** Worth offering? (A conversion is in force and someone still owes something.) */
+export function canRevert(v) {
+  return v.conversions.length > 0 && balanceCurs(v).length > 0;
+}
+
+/**
+ * Undo conversions: everything (back to the currencies the expenses were in), or from the one holding
+ * `fromId` onwards. Later conversions were worked out on top of earlier ones, so they go too.
+ */
+export function revertSheet(gid, fromId) {
+  sheet(close => html`<${RevertSheet} gid=${gid} fromId=${fromId} close=${close} />`);
+}
+
+function RevertSheet({ gid, fromId, close }) {
+  useStore();
+  const v = view(gid);
+  const bs = batches(v);
+  const i = Math.max(0, fromId ? bs.findIndex(b => b.some(c => c.id === fromId)) : 0);
+  const undo = bs.slice(i).flat(), keep = bs.slice(0, i).flat();
+  if (!undo.length) {
+    return html`<h2>No conversions</h2><p class="muted" style="margin:0 4px 16px">Balances in this group are already in the currencies the expenses were in.</p>
+      <div class="btns"><button class="btn" onClick=${close}>OK</button></div>`;
+  }
+  const all = i === 0;
+  const led = ledger(v.expenses, v.payments, keep);
+  const mine = v.me ? Object.fromEntries(Object.entries(led.net).map(([c, n]) => [c, n[v.me] || 0])) : null;
+  const later = [...v.expenses, ...v.payments].some(r => r.createdAt > undo[0].createdAt);
+  const day = ms => new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  const who = id => id === v.me ? 'you' : v.name(id) || 'someone';
+  const doIt = () => {
+    const ids = undo.map(c => c.id);
+    for (const id of ids) store.remove(gid, id);
+    close();
+    toast(all ? 'Back to the original currencies' : 'Conversion undone', { label: 'Undo', run: () => ids.forEach(id => store.restore(gid, id)) });
+  };
+  return html`<h2>${all ? 'Back to the original currencies?' : 'Undo this conversion?'}</h2>
+    <p class="muted" style="margin:0 4px 12px">${all ? 'Balances go back to the currencies the expenses were in.' : 'Those balances go back to the currency they were in before.'}
+      ${undo.length > 1 ? ' This undoes:' : ''}</p>
+    <div class="card pad" style="margin:0 0 10px">
+      ${undo.map(c => html`<div>${c.from} → ${c.to} <span class="muted small">· ${day(c.createdAt)}, by ${who(c.createdBy)}</span></div>`)}
+      ${mine && html`<div class="muted small" style="margin-top:10px">Your balance afterwards</div>
+        ${balanceLines(mine, v.group.cur).map(l => html`<div class=${l.cls} style="font-weight:700">${l.text[0].toUpperCase() + l.text.slice(1)}</div>`)}`}
+    </div>
+    ${later && html`<div class="note">Expenses and payments added since the conversion stay in their own currency, so some balances may show in two currencies.</div>`}
+    <div class="btns"><button class="btn alt" onClick=${close}>Cancel</button>
+      <button class="btn" onClick=${doIt}>${all ? 'Go back' : 'Undo'}</button></div>`;
 }
