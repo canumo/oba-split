@@ -3,12 +3,13 @@ import * as store from '../store.js';
 import { S, DEFAULT_RELAYS } from '../store.js';
 import * as sync from '../sync.js';
 import { b64u } from '../crypto.js';
-import { COMMON_CURRENCIES, currencyName } from '../money.js';
+import { COMMON_CURRENCIES, currencyName, fmt, toMinor, convert, decimals } from '../money.js';
+import { loadRates, rates, rate, ratesInfo, ratesLine, rateText } from '../fx.js';
 import { PUBLIC_URL, scanQR, parseInvite } from './join.js';
 import { html, useState, useEffect, useStore, go, back, resetTo, Icon, Avatar, toast, sheet, confirmSheet, saveFile, pickFile, copyText, shareText, applyTheme, PEOPLE_EMOJIS, isAndroidApp } from './common.js';
 import { TopBar, TextSheet } from './group.js';
 
-export const VERSION = '1.0.1';
+export const VERSION = '1.0.2';
 
 export function AccountTab() {
   useStore();
@@ -37,6 +38,8 @@ export function AccountTab() {
       <div class="card">
         <div class="row"><${Icon} n="coins" /><div class="main"><div class="t">Home currency</div><div class="s">Used for your overall balance and new groups</div></div>
           <select class="mini" style="width:auto" value=${p.homeCur} onChange=${e => store.saveProfile({ homeCur: e.target.value })}>${COMMON_CURRENCIES.map(c => html`<option value=${c}>${c}</option>`)}</select></div>
+        <button class="row" onClick=${() => go({ name: 'rates' })}><${Icon} n="swap" /><div class="main"><div class="t">Exchange rates</div>
+          <div class="s">${ratesInfo() ? `${rateText(p.homeCur, ratesList()[0] || 'EUR')} · converter` : 'Converter and today\'s rates'}</div></div><${Icon} n="chevron" /></button>
         <div class="row"><${Icon} n="moon" /><div class="main"><div class="t">Appearance</div></div>
           <div class="seg" style="width:220px">${[['system', 'Auto'], ['light', 'Light'], ['dark', 'Dark']].map(([id, l]) => html`<button class=${(p.theme || 'system') === id ? 'on' : ''} onClick=${() => setTheme(id)}>${l}</button>`)}</div></div>
       </div>
@@ -185,6 +188,78 @@ export function MoveScreen({ route }) {
 }
 
 // ---------- about ----------
+// ---------- exchange rates ----------
+/** The currencies on the rates screen: ones you picked, else the ones your groups use, else EUR and USD. */
+function ratesList() {
+  const p = S.profile;
+  if (p.fxList?.length) return p.fxList.filter(c => c !== p.homeCur);
+  const used = new Set();
+  for (const G of S.groups.values()) {
+    for (const R of G.recs.values()) if (!R.data.del && R.data.cur) used.add(R.data.cur);
+  }
+  used.delete(p.homeCur);
+  return used.size ? [...used].sort() : ['EUR', 'USD'].filter(c => c !== p.homeCur);
+}
+
+/** A handy amount of `cur` to quote, e.g. ៛10,000 or ฿100, so small currencies don't show as 0.00. */
+function handyUnit(cur, home) {
+  const r = rate(home, cur);
+  return r ? 10 ** Math.max(0, Math.round(Math.log10(r))) : 1;
+}
+
+export function RatesScreen() {
+  useStore();
+  const home = S.profile.homeCur || 'GBP';
+  const list = ratesList();
+  const [cur, setCur] = useState(list[0] || 'EUR');
+  const [amt, setAmt] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { loadRates(); }, []);
+  const save = l => store.saveProfile({ fxList: l });
+  const minor = toMinor(amt, cur);
+  const out = minor != null ? convert(minor, cur, home, rates()) : null;
+  const refresh = async () => {
+    setBusy(true);
+    const before = ratesInfo()?.at;
+    await loadRates({ force: true });
+    setBusy(false);
+    toast(ratesInfo()?.at !== before ? 'Rates updated' : 'Couldn\'t reach the rate services. Using the last rates.');
+  };
+  return html`<div class="screen nopad"><${TopBar} title="Exchange rates" />
+    <div class="body">
+      <div class="card pad">
+        <div style="display:flex;gap:8px">
+          <select class="input" style="width:auto;flex:none" aria-label="Currency" value=${cur} onChange=${e => setCur(e.target.value)}>
+            ${[...new Set([...list, ...COMMON_CURRENCIES])].filter(c => c !== home).map(c => html`<option value=${c}>${c}</option>`)}</select>
+          <input class="input" inputmode="decimal" placeholder=${`Amount in ${cur}`} value=${amt} onInput=${e => setAmt(e.target.value)} />
+        </div>
+        <div style="font-size:28px;font-weight:750;margin-top:12px">${out != null ? `= ${fmt(out, home)}` : rate(cur, home) ? html`<span class="muted" style="font-size:16px;font-weight:500">Type an amount to see it in ${home}</span>` : html`<span class="muted" style="font-size:16px">No rate for ${cur} yet</span>`}</div>
+        <div class="muted small" style="margin-top:4px">${rateText(cur, home)} · ${rateText(home, cur)}</div>
+      </div>
+
+      <div class="section">${home} against</div>
+      <div class="card">${list.map(c => {
+        const one = 10 ** decimals(home), handy = handyUnit(c, home) * 10 ** decimals(c);
+        const r1 = rate(home, c);
+        return html`<div class="row">
+          <button class="main" style="background:none;border:0;text-align:left;padding:0" onClick=${() => { setCur(c); setAmt(''); }}>
+            <div class="t">${c} · ${currencyName(c)}</div>
+            <div class="s">${r1 ? `${fmt(one, home)} = ${fmt(convert(one, home, c, rates()), c)} · ${fmt(handy, c)} = ${fmt(convert(handy, c, home, rates()), home)}` : 'no rate yet'}</div>
+          </button>
+          <button class="iconbtn" aria-label=${`Remove ${c}`} onClick=${() => save(list.filter(x => x !== c))}><${Icon} n="x" /></button>
+        </div>`;
+      })}
+        <div class="row"><${Icon} n="plus" /><div class="main"><div class="t">Add a currency</div></div>
+          <select class="mini" style="width:auto;max-width:120px;flex:none" aria-label="Add a currency" value="" onChange=${e => { const c = e.target.value; if (c) { save([...list, c]); setCur(c); } }}>
+            <option value="">Choose</option>${COMMON_CURRENCIES.filter(c => c !== home && !list.includes(c)).map(c => html`<option value=${c}>${c} · ${currencyName(c)}</option>`)}</select></div>
+      </div>
+
+      <p class="muted small" style="margin:12px 4px">${ratesLine()} Rates are saved on this phone, so the converter works with no signal too.</p>
+      <button class="btn alt" disabled=${busy || !navigator.onLine} onClick=${refresh}>${busy ? 'Getting rates…' : 'Refresh now'}</button>
+      <p class="muted small" style="margin:12px 4px">These are mid-market rates. Cards and cash exchanges usually give a few percent less.</p>
+    </div></div>`;
+}
+
 export function AboutScreen() {
   return html`<div class="screen nopad"><${TopBar} title="How it works" />
     <div class="body"><div class="card pad">

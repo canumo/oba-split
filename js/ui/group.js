@@ -6,6 +6,7 @@ import { fmt, decimals, COMMON_CURRENCIES, currencyName, minorToInput } from '..
 import { catOf, CAT } from '../categories.js';
 import { toCSV } from '../csv.js';
 import { inviteLink } from './join.js';
+import { canConvert, convertSheet, totalIn } from './convert.js';
 import { html, useState, useStore, go, back, replace, resetTo, Icon, Avatar, GroupIcon, balanceLines, dayMon, monthTitle, toast, confirmSheet, sheet, shareText, copyText, saveFile, EMOJIS, ago } from './common.js';
 
 const TYPES = [['trip', 'Trip', '✈️'], ['home', 'Home', '🏠'], ['couple', 'Couple', '💑'], ['other', 'Other', '👥']];
@@ -23,6 +24,8 @@ export function GroupScreen({ route }) {
   const mine = myNet(v);
   const myDebts = v.debts.filter(d => d.from === v.me || d.to === v.me)
     .sort((a, b) => (b.cur === v.group.cur) - (a.cur === v.group.cur) || a.cur.localeCompare(b.cur) || b.minor - a.minor);
+  // Balances in more than one currency: what they come to together (display only).
+  const total = v.me && Object.values(mine).filter(x => x).length > 1 ? totalIn(mine, group.cur) : null;
   const items = [...v.expenses.map(e => ({ k: 'e', d: e })), ...v.payments.map(p => ({ k: 'p', d: p })), ...v.conversions.map(c => ({ k: 'x', d: { ...c, date: new Date(c.createdAt).toISOString().slice(0, 10) } }))]
     .sort((a, b) => (b.d.date || '').localeCompare(a.d.date || '') || b.d.createdAt - a.d.createdAt);
   let lastMonth = '';
@@ -42,6 +45,9 @@ export function GroupScreen({ route }) {
         ? html`<div>You owe ${v.name(d.to)} <b class="neg">${fmt(d.minor, d.cur)}</b></div>`
         : html`<div>${v.name(d.from)} owes you <b class="pos">${fmt(d.minor, d.cur)}</b></div>`)}
         ${myDebts.length > 4 && html`<div>…and ${myDebts.length - 4} more</div>`}</div>
+      ${total != null && html`<div class="muted small" style="margin-top:8px">${total > 0 ? `In total you're owed about ${fmt(total, group.cur)}`
+        : total < 0 ? `In total you owe about ${fmt(-total, group.cur)}` : 'In total you\'re about even'} at today's rates</div>`}
+      ${v.me && canConvert(v) && html`<button class="link icon" style="padding:8px 0 0" onClick=${() => convertSheet(route.gid)}><${Icon} n="swap" />Convert to one currency</button>`}
     </div>
     <div class="chips">
       <button class="chip primary" onClick=${() => go({ name: 'settle', gid: route.gid })}><${Icon} n="coins" />Settle up</button>

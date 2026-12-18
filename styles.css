@@ -93,6 +93,10 @@ button.row:active, .row.tap:active { background: var(--accent-soft); }
 .btns { display: flex; gap: 10px; margin: 12px 0; }
 .btns .btn { flex: 1; }
 .link { background: none; border: 0; color: var(--accent-ink); font-weight: 600; padding: 8px 4px; }
+.link.icon { display: inline-flex; align-items: center; gap: 6px; }
+.link.icon svg { width: 18px; height: 18px; }
+.curpick { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+.curpick select.chip { -webkit-appearance: none; appearance: none; padding-right: 14px; max-width: 150px; }
 .fab { position: fixed; z-index: 6; right: max(16px, calc(50% - 284px)); bottom: calc(80px + var(--sab)); border: 0; border-radius: 18px; background: var(--accent); color: var(--on-accent); font-weight: 750; padding: 0 20px 0 16px; height: 56px; display: flex; align-items: center; gap: 8px; box-shadow: 0 6px 18px rgba(184, 84, 0, .28); font-size: 16px; }
 .fab svg { width: 24px; height: 24px; }
 .fab.nonav { bottom: calc(20px + var(--sab)); }

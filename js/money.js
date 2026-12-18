@@ -2,12 +2,15 @@
 // Splits, balances, who-owes-whom (plain and simplified) and currency conversion records.
 
 export const COMMON_CURRENCIES = ['GBP', 'EUR', 'USD', 'CAD', 'AUD', 'NZD', 'CHF', 'SEK', 'NOK', 'DKK', 'PLN', 'CZK',
-  'HUF', 'ISK', 'JPY', 'CNY', 'HKD', 'SGD', 'INR', 'THB', 'IDR', 'MYR', 'PHP', 'VND', 'KRW', 'TRY', 'AED', 'ZAR',
+  'HUF', 'ISK', 'JPY', 'CNY', 'HKD', 'SGD', 'INR', 'THB', 'KHR', 'LAK', 'IDR', 'MYR', 'PHP', 'VND', 'KRW', 'TWD', 'LKR', 'TRY', 'AED', 'ZAR',
   'MXN', 'BRL', 'ARS', 'CLP', 'COP', 'PEN', 'ILS', 'EGP', 'MAD', 'KES', 'NGN', 'RON', 'BGN', 'RSD', 'UAH', 'GEL'];
 
+// Currencies whose official minor unit is never used in practice: prices are whole numbers (៛4,000).
+const WHOLE = new Set(['KHR', 'LAK']);
 const decCache = new Map();
 export function decimals(cur) {
   let d = decCache.get(cur);
+  if (d === undefined && WHOLE.has(cur)) decCache.set(cur, d = 0);
   if (d === undefined) {
     try { d = new Intl.NumberFormat('en', { style: 'currency', currency: cur }).resolvedOptions().maximumFractionDigits; }
     catch { d = 2; }
@@ -59,8 +62,9 @@ export function fmt(minor, cur, { sign = false, compact = false } = {}) {
   let f = fmtCache.get(key);
   if (!f) {
     try {
+      const d = decimals(cur);
       f = new Intl.NumberFormat('en-GB', { style: 'currency', currency: cur, currencyDisplay: 'narrowSymbol',
-        ...(compact ? { notation: 'compact', maximumFractionDigits: 1 } : {}) });
+        ...(compact ? { notation: 'compact', maximumFractionDigits: 1 } : { minimumFractionDigits: d, maximumFractionDigits: d }) });
     } catch { f = { format: v => `${cur} ${v.toFixed(2)}` }; }
     fmtCache.set(key, f);
   }

@@ -14,14 +14,14 @@ import { SettleUp, BalancesScreen } from './ui/settle.js';
 import { ChartsScreen } from './ui/charts.js';
 import { ScanScreen } from './ui/receipt.js';
 import { ImportScreen } from './ui/importer.js';
-import { AccountTab, RelaysScreen, BackupScreen, MoveScreen, AboutScreen } from './ui/account.js';
+import { AccountTab, RelaysScreen, BackupScreen, MoveScreen, AboutScreen, RatesScreen } from './ui/account.js';
 import { SearchScreen } from './ui/search.js';
 
 const SCREENS = {
   group: GroupScreen, newgroup: NewGroup, gsettings: GroupSettings, invite: InviteScreen, deleted: DeletedScreen,
   edit: ExpenseEditor, expense: ExpenseDetail, payment: PaymentDetail, settle: SettleUp, balances: BalancesScreen,
   charts: ChartsScreen, scan: ScanScreen, import: ImportScreen, relays: RelaysScreen, backup: BackupScreen,
-  move: MoveScreen, about: AboutScreen, search: SearchScreen, join: JoinScreen, friend: FriendScreen,
+  move: MoveScreen, about: AboutScreen, rates: RatesScreen, search: SearchScreen, join: JoinScreen, friend: FriendScreen,
 };
 
 function App() {
@@ -286,7 +286,9 @@ async function boot() {
   window.obaOpenLink = url => tryLink(url);
   addEventListener('hashchange', () => { if (tryLink(location.href)) history.replaceState({ depth: nav.stack.length }, '', location.pathname + location.search); });
   window.obaBack = () => { if (nav.stack.length > 1) { history.back(); return true; } return false; };
-  window.obaResume = () => sync.wake();
+  window.obaResume = () => { sync.wake(); loadRates(); };
+  addEventListener('online', () => loadRates());
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) loadRates(); });
   window.__oba = { S, store, sync, view, nav, go };
   if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.ObaSplitAndroid) navigator.serviceWorker.register('sw.js').catch(() => {});
 }

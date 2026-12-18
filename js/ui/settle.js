@@ -2,9 +2,10 @@
 import * as store from '../store.js';
 import { S, view, today } from '../store.js';
 import { newId } from '../crypto.js';
-import { fmt, toMinor, minorToInput, makeConversion, convert, COMMON_CURRENCIES } from '../money.js';
-import { rate, loadRates, rates, ratesInfo } from '../fx.js';
-import { html, useState, useEffect, useStore, go, back, replace, leaveTo, Icon, Avatar, toast, sheet, confirmSheet, shareText } from './common.js';
+import { fmt, toMinor, minorToInput, convert, COMMON_CURRENCIES } from '../money.js';
+import { rate, loadRates, rates, ratesLine } from '../fx.js';
+import { balanceCurs, canConvert, convertSheet } from './convert.js';
+import { html, useState, useEffect, useStore, go, back, replace, leaveTo, Icon, Avatar, toast, sheet, shareText } from './common.js';
 import { TopBar } from './group.js';
 
 export function SettleUp({ route }) {
@@ -22,7 +23,9 @@ export function SettleUp({ route }) {
     return html`<div class="screen nopad"><${TopBar} title="Settle up" />
       <div class="body">
         ${!debts.length ? html`<div class="empty"><div class="big">🎉</div><b>Everyone is settled up</b></div>`
-          : html`<p class="muted" style="margin:0 4px 12px">Choose a payment to record${v.group.simplify !== false ? ' (debts are simplified)' : ''}.</p>
+          : html`${canConvert(v) && html`<div class="note">Debts are in ${balanceCurs(v).join(' and ')}.
+              <button class="link icon" style="padding:6px 0 0;display:flex" onClick=${() => convertSheet(route.gid)}><${Icon} n="swap" />Convert to one currency first</button></div>`}
+            <p class="muted" style="margin:0 4px 12px">Choose a payment to record${v.group.simplify !== false ? ' (debts are simplified)' : ''}.</p>
             <div class="card">${debts.map(d => html`<button class="row" onClick=${() => setForm({ from: d.from, to: d.to, amt: minorToInput(d.minor, d.cur), cur: d.cur, date: today(), note: '' })}>
               <${Avatar} m=${v.members.get(d.from)} size="sm" /><${Icon} n="chevron" size=${16} /><${Avatar} m=${v.members.get(d.to)} size="sm" />
               <div class="main"><div class="s wrap" style="color:var(--ink)"><b>${nm(d.from)}</b> ${d.from === v.me ? 'owe' : 'owes'} <b>${obj(d.to)}</b></div></div>
@@ -69,29 +72,11 @@ export function BalancesScreen({ route }) {
   const v = view(route.gid);
   const [, setTick] = useState(0);
   useEffect(() => { loadRates().then(() => setTick(t => t + 1)); }, []);
-  const curs = Object.keys(v.ledger.net).filter(c => Object.values(v.ledger.net[c]).some(x => x))
-    .sort((a, b) => (a === v.group.cur ? -1 : b === v.group.cur ? 1 : a.localeCompare(b)));
+  const curs = balanceCurs(v);
   const nm = id => id === v.me ? 'You' : v.name(id);
   const obj = id => id === v.me ? 'you' : v.name(id);
   const target = v.group.cur;
   const others = curs.filter(c => c !== target);
-  const convertAll = () => {
-    const missing = others.filter(c => rate(c, target) == null);
-    if (missing.length) { toast(`No exchange rate for ${missing.join(', ')} (are you online?)`); return; }
-    confirmSheet({
-      title: `Convert all debts to ${target}?`,
-      text: `Uses today's rates: ${others.map(c => `1 ${c} = ${rate(c, target).toFixed(4)} ${target}`).join(', ')}. Everyone's ${others.join(' and ')} balances become ${target}. You can undo it from the expense list.`,
-      yes: 'Convert',
-      onYes: () => {
-        for (const c of others) {
-          const led = view(route.gid).ledger;
-          store.put(route.gid, newId(), { t: 'fx', ...makeConversion(led, c, target, rate(c, target)) });
-        }
-        toast(`Converted to ${target}`);
-      },
-    });
-  };
-  const info = ratesInfo();
   return html`<div class="screen nopad"><${TopBar} title="Balances" />
     <div class="body">
       ${!curs.length && html`<div class="empty"><div class="big">🎉</div><b>Everyone is settled up</b></div>`}
@@ -104,12 +89,13 @@ export function BalancesScreen({ route }) {
         <div class="card">${v.debts.map(d => html`<button class="row" onClick=${() => go({ name: 'settle', gid: route.gid, from: d.from, to: d.to, minor: d.minor, cur: d.cur })}>
           <div class="main"><div class="s wrap" style="color:var(--ink)"><b>${nm(d.from)}</b> ${d.from === v.me ? 'owe' : 'owes'} <b>${obj(d.to)}</b></div></div>
           <div class="end"><div class="amt">${fmt(d.minor, d.cur)}</div></div><${Icon} n="chevron" /></button>`)}</div>`}
-      ${others.length > 0 && html`<div class="section">Currencies</div><div class="card pad">
-        <div style="margin-bottom:10px">Balances are in ${curs.join(' and ')}. Convert them all to ${target} so everyone settles in one currency.</div>
+      ${curs.length > 0 && html`<div class="section">Currencies</div><div class="card pad">
+        <div style="margin-bottom:10px">${curs.length > 1 ? `Balances are in ${curs.join(' and ')}. Convert them to one currency so everyone settles up in it.`
+          : `Balances are in ${curs[0]}. You can convert them to another currency, e.g. to settle up abroad.`}</div>
         ${others.map(c => { const r = rate(c, target); const sum = Object.values(v.ledger.net[c]).filter(x => x > 0).reduce((a, b) => a + b, 0);
           return html`<div class="muted small">${fmt(sum, c)} owed in ${c}${r ? ` ≈ ${fmt(convert(sum, c, target, rates()), target)}` : ''}</div>`; })}
-        <button class="btn" style="margin-top:12px" onClick=${convertAll}>Convert all to ${target}</button>
-        ${info && html`<div class="muted small" style="margin-top:8px">Rates from ${info.source}, ${new Date(info.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}.</div>`}
+        <button class=${'btn' + (canConvert(v) ? '' : ' alt')} style="margin-top:12px" onClick=${() => convertSheet(route.gid)}>Convert to one currency</button>
+        <div class="muted small" style="margin-top:8px">${ratesLine()}</div>
       </div>`}
     </div></div>`;
 }
