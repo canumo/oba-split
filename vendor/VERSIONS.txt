@@ -1,0 +1,5 @@
+preact-htm.js   htm 3.1.1 standalone (Preact 10 + hooks), Apache-2.0 / MIT
+noble.js        @noble/curves 2.5.0, @noble/hashes 2.5.0, MIT
+qrcode.js       qrcode-generator 2.0.4, MIT (Kazuhiko Arase)
+jsqr.js         jsQR 1.4.0, Apache-2.0
+ocr/            tesseract.js 7.0.0, tesseract.js-core 7.0.0, Apache-2.0; eng 4.0.0_best_int traineddata (Tesseract, Apache-2.0)

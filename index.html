@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#FFF8F1">
+<meta name="description" content="Oba Split: share bills with friends, flatmates and trips. Free, no account, no ads, works offline.">
+<title>Oba Split</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Oba Split">
+<link rel="stylesheet" href="styles.css">
+<script>
+  // Pick light/dark before anything draws, so there is no flash.
+  try { var t = (JSON.parse(localStorage.getItem('oba-theme') || 'null')) || 'system';
+    document.documentElement.dataset.theme = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light'; } catch (e) {}
+</script>
+<script type="module" src="js/app.js"></script>
+</head>
+<body><div id="app"></div>
+<noscript>Oba Split needs JavaScript.</noscript>
+</body>
+</html>
